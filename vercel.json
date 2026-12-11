@@ -1,4 +1,8 @@
 {
-  "buildCommand": "npm install && npm --workspace @maycash/shared run build && npm --workspace @maycash/web run build",
-  "outputDirectory": "apps/web/dist"
+  "buildCommand": "npm install && npm run build:vercel",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/api/(.*)", "destination": "/api/index" }
+  ]
 }

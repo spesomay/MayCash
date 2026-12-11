@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 let isMongoConnected = false;
+let connectingPromise: Promise<boolean> | null = null;
 
 export function getDatabaseMode(): 'mongodb' | 'memory-fallback' {
   return isMongoConnected && mongoose.connection.readyState === 1
@@ -9,6 +10,15 @@ export function getDatabaseMode(): 'mongodb' | 'memory-fallback' {
 }
 
 export async function connectDatabase(): Promise<boolean> {
+  if (mongoose.connection.readyState === 1) {
+    isMongoConnected = true;
+    return true;
+  }
+
+  if (connectingPromise) {
+    return connectingPromise;
+  }
+
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     console.warn(
@@ -18,16 +28,26 @@ export async function connectDatabase(): Promise<boolean> {
     return false;
   }
 
-  try {
-    await mongoose.connect(uri, {
+  connectingPromise = mongoose
+    .connect(uri, {
       serverSelectionTimeoutMS: 8000,
+    })
+    .then(() => {
+      isMongoConnected = true;
+      console.log('[MayCash API] Conectado a MongoDB Atlas correctamente');
+      return true;
+    })
+    .catch((error) => {
+      isMongoConnected = false;
+      console.error(
+        '[MayCash API] Error conectando a MongoDB Atlas, usando fallback en memoria:',
+        error
+      );
+      return false;
+    })
+    .finally(() => {
+      connectingPromise = null;
     });
-    isMongoConnected = true;
-    console.log('[MayCash API] Conectado a MongoDB Atlas correctamente');
-    return true;
-  } catch (error) {
-    isMongoConnected = false;
-    console.error('[MayCash API] Error conectando a MongoDB Atlas, usando fallback en memoria:', error);
-    return false;
-  }
+
+  return connectingPromise;
 }
