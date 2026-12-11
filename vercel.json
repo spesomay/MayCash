@@ -1,0 +1,4 @@
+{
+  "buildCommand": "npm install && npm --workspace @maycash/shared run build && npm --workspace @maycash/web run build",
+  "outputDirectory": "apps/web/dist"
+}
