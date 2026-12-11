@@ -1,0 +1,22 @@
+.bannerError {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-negative-soft);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: var(--color-negative);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.retryBtn {
+  border: 1px solid currentColor;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
