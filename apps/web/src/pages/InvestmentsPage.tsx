@@ -21,11 +21,15 @@ import type {
 import { api } from '../services/api';
 import { KpiCard } from '../components/ui/KpiCard';
 import { Modal } from '../components/ui/Modal';
+import { MarketStatusBanner } from '../components/investments/MarketStatusBanner';
+import { AssetSparklineChart } from '../components/investments/AssetSparklineChart';
 import { TradingViewWidget } from '../components/investments/TradingViewWidget';
 import {
   formatMoney,
+  formatNominal,
   formatPercent,
   formatSignedMoney,
+  parseIntegerNominal,
   todayIsoDate,
 } from '../utils/format';
 import formStyles from '../styles/forms.module.css';
@@ -90,7 +94,7 @@ export function InvestmentsPage({
       setSelectedTvSymbol(positions[0].tvSymbol);
       setSelectedName(positions[0].name);
     }
-  }, [positions]);
+  }, [positions, selectedSymbol]);
 
   useEffect(() => {
     let active = true;
@@ -126,8 +130,9 @@ export function InvestmentsPage({
 
   const totalValueUsd = positions.reduce((sum, p) => sum + p.marketValueUsd, 0);
   const totalCostUsd = positions.reduce((sum, p) => sum + p.costBasisUsd, 0);
-  const totalPnLUsd = totalValueUsd - totalCostUsd;
-  const totalPnLPercent = totalCostUsd > 0 ? (totalPnLUsd / totalCostUsd) * 100 : 0;
+  const totalYieldUsd = totalValueUsd - totalCostUsd;
+  const totalYieldPercent =
+    totalCostUsd === 0 ? 0 : ((totalValueUsd - totalCostUsd) / totalCostUsd) * 100;
 
   const handleSelectMarketAsset = (asset: MarketSearchResult) => {
     setSelectedSymbol(asset.symbol);
@@ -143,7 +148,7 @@ export function InvestmentsPage({
     setSearchQuery('');
   };
 
-  const openTradeModalForSelected = async () => {
+  const openTradeModalForSelected = () => {
     setError(null);
     setTradeSymbol(selectedSymbol);
     setTradeTvSymbol(selectedTvSymbol);
@@ -169,10 +174,10 @@ export function InvestmentsPage({
   const handleTradeSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const qtyNum = Number(tradeQty);
+    const intQty = parseIntegerNominal(tradeQty);
     const priceNum = Number(tradePrice);
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      setError('Ingresa una cantidad válida de nominales.');
+    if (intQty < 1) {
+      setError('Ingresa una cantidad entera de nominales mayor o igual a 1.');
       return;
     }
     if (!Number.isFinite(priceNum) || priceNum < 0) {
@@ -189,7 +194,7 @@ export function InvestmentsPage({
         name: tradeName.trim() || tradeSymbol.trim().toUpperCase(),
         assetType: tradeAssetType,
         side: tradeSide,
-        quantity: qtyNum,
+        quantity: intQty,
         unitPrice: priceNum,
         currency: tradeCurrency,
         fees: Number(tradeFees) || 0,
@@ -209,6 +214,8 @@ export function InvestmentsPage({
 
   return (
     <div className={styles.page}>
+      <MarketStatusBanner />
+
       <section className={styles.kpiRow}>
         <KpiCard
           label="Valuación actual del portafolio"
@@ -219,13 +226,13 @@ export function InvestmentsPage({
         <KpiCard
           label="Capital invertido (Costo)"
           value={formatMoney(totalCostUsd, 'USD')}
-          subtext="Suma ponderada de compras"
+          subtext="Costo total acumulado"
         />
         <KpiCard
-          label="Ganancia / Pérdida total"
-          value={formatSignedMoney(totalPnLUsd, 'USD')}
-          subtext={`Rendimiento: ${formatPercent(totalPnLPercent)}`}
-          tone={totalPnLUsd >= 0 ? 'positive' : 'negative'}
+          label="Rendimiento total"
+          value={formatSignedMoney(totalYieldUsd, 'USD')}
+          subtext={`Rendimiento: ${formatPercent(totalYieldPercent)}`}
+          tone={totalYieldUsd >= 0 ? 'positive' : 'negative'}
           icon={<TrendingUp size={16} />}
         />
       </section>
@@ -282,7 +289,7 @@ export function InvestmentsPage({
           <button
             type="button"
             className={styles.btnPrimary}
-            onClick={() => void openTradeModalForSelected()}
+            onClick={openTradeModalForSelected}
           >
             <Plus size={16} />
             <span>Registrar compra / venta</span>
@@ -296,60 +303,91 @@ export function InvestmentsPage({
             <h3 className={styles.panelTitle}>Mis Posiciones</h3>
           </div>
 
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Ticker</th>
-                  <th className={styles.alignRight}>Nominales</th>
-                  <th className={styles.alignRight}>PPC</th>
-                  <th className={styles.alignRight}>Actual</th>
-                  <th className={styles.alignRight}>Valuación</th>
-                  <th className={styles.alignRight}>G/P (USD)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {positions.map((pos) => {
-                  const isSelected = pos.symbol === selectedSymbol;
-                  return (
-                    <tr
-                      key={`${pos.accountId}-${pos.symbol}`}
-                      className={`${styles.tableRowClickable} ${
-                        isSelected ? styles.tableRowSelected : ''
-                      }`}
-                      onClick={() => {
-                        setSelectedSymbol(pos.symbol);
-                        setSelectedTvSymbol(pos.tvSymbol);
-                        setSelectedName(pos.name);
-                      }}
-                    >
-                      <td>
-                        <div className={styles.tickerCode}>{pos.symbol}</div>
-                        <div className={styles.tickerName}>{pos.accountName}</div>
-                      </td>
-                      <td className={`${styles.alignRight} tabular`}>{pos.quantity}</td>
-                      <td className={`${styles.alignRight} tabular`}>
-                        {formatMoney(pos.avgBuyPrice, pos.currency)}
-                      </td>
-                      <td className={`${styles.alignRight} tabular`}>
-                        {formatMoney(pos.currentPrice, pos.currency)}
-                      </td>
-                      <td className={`${styles.alignRight} tabular`}>
-                        {formatMoney(pos.marketValueUsd, 'USD')}
-                      </td>
-                      <td
-                        className={`${styles.alignRight} tabular ${
-                          pos.unrealizedPnLUsd >= 0 ? styles.positive : styles.negative
+          <div className={styles.positionCards}>
+            {positions.map((pos) => {
+              const isSelected = pos.symbol === selectedSymbol;
+              const intNominales = parseIntegerNominal(pos.quantity);
+              const valorActual = pos.currentPrice * intNominales;
+              const costoTotal = pos.avgBuyPrice * intNominales;
+              const rendimientoMonto = valorActual - costoTotal;
+              const rendimientoPct =
+                costoTotal === 0 ? 0 : ((valorActual - costoTotal) / costoTotal) * 100;
+              const isPositive = rendimientoMonto >= 0;
+
+              return (
+                <button
+                  key={`${pos.accountId}-${pos.symbol}`}
+                  type="button"
+                  className={`${styles.positionCard} ${
+                    isSelected ? styles.positionCardSelected : ''
+                  }`}
+                  onClick={() => {
+                    setSelectedSymbol(pos.symbol);
+                    setSelectedTvSymbol(pos.tvSymbol);
+                    setSelectedName(pos.name);
+                  }}
+                >
+                  <div className={styles.positionTop}>
+                    <div className={styles.tickerMeta}>
+                      <span className={styles.tickerCode}>
+                        {pos.symbol} · {pos.name}
+                      </span>
+                      <span className={styles.tickerName}>{pos.accountName}</span>
+                    </div>
+
+                    <div className={styles.metricItem}>
+                      <span className={styles.metricLabel}>Rendimiento total</span>
+                      <span
+                        className={`${styles.metricValue} tabular ${
+                          isPositive ? styles.positive : styles.negative
                         }`}
                       >
-                        <div>{formatSignedMoney(pos.unrealizedPnLUsd, 'USD')}</div>
-                        <div>{formatPercent(pos.unrealizedPnLPercent)}</div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {formatSignedMoney(rendimientoMonto, pos.currency)} (
+                        {formatPercent(rendimientoPct)})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.positionMetrics}>
+                    <div className={styles.metricItem}>
+                      <span className={styles.metricLabel}>Nominales</span>
+                      <span className={`${styles.metricValue} tabular`}>
+                        {formatNominal(intNominales)}
+                      </span>
+                    </div>
+                    <div className={styles.metricItem}>
+                      <span className={styles.metricLabel}>Precio compra</span>
+                      <span className={`${styles.metricValue} tabular`}>
+                        {formatMoney(pos.avgBuyPrice, pos.currency)}
+                      </span>
+                    </div>
+                    <div className={styles.metricItem}>
+                      <span className={styles.metricLabel}>Precio actual</span>
+                      <span className={`${styles.metricValue} tabular`}>
+                        {formatMoney(pos.currentPrice, pos.currency)}
+                      </span>
+                    </div>
+                    <div className={styles.metricItem}>
+                      <span className={styles.metricLabel}>Valor actual</span>
+                      <span className={`${styles.metricValue} tabular`}>
+                        {formatMoney(valorActual, pos.currency)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={styles.chartBox}>
+                    <AssetSparklineChart
+                      symbol={pos.symbol}
+                      currency={pos.currency}
+                      history={pos.history}
+                      avgBuyPrice={pos.avgBuyPrice}
+                      currentPrice={pos.currentPrice}
+                      isPositive={isPositive}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -398,32 +436,37 @@ export function InvestmentsPage({
               </tr>
             </thead>
             <tbody>
-              {trades.map((tr) => (
-                <tr key={tr.id}>
-                  <td className="tabular">{tr.date}</td>
-                  <td>{tr.side === 'buy' ? 'Compra' : 'Venta'}</td>
-                  <td>
-                    <strong>{tr.symbol}</strong>
-                  </td>
-                  <td className={`${styles.alignRight} tabular`}>{tr.quantity}</td>
-                  <td className={`${styles.alignRight} tabular`}>
-                    {formatMoney(tr.unitPrice, tr.currency)}
-                  </td>
-                  <td className={`${styles.alignRight} tabular`}>
-                    {formatMoney(tr.quantity * tr.unitPrice + tr.fees, tr.currency)}
-                  </td>
-                  <td className={styles.alignRight}>
-                    <button
-                      type="button"
-                      className={styles.deleteBtn}
-                      onClick={() => void onDeleteTrade(tr.id)}
-                      title="Eliminar operación"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {trades.map((tr) => {
+                const intQty = parseIntegerNominal(tr.quantity);
+                return (
+                  <tr key={tr.id}>
+                    <td className="tabular">{tr.date}</td>
+                    <td>{tr.side === 'buy' ? 'Compra' : 'Venta'}</td>
+                    <td>
+                      <strong>{tr.symbol}</strong>
+                    </td>
+                    <td className={`${styles.alignRight} tabular`}>
+                      {formatNominal(intQty)}
+                    </td>
+                    <td className={`${styles.alignRight} tabular`}>
+                      {formatMoney(tr.unitPrice, tr.currency)}
+                    </td>
+                    <td className={`${styles.alignRight} tabular`}>
+                      {formatMoney(intQty * tr.unitPrice + tr.fees, tr.currency)}
+                    </td>
+                    <td className={styles.alignRight}>
+                      <button
+                        type="button"
+                        className={styles.deleteBtn}
+                        onClick={() => void onDeleteTrade(tr.id)}
+                        title="Eliminar operación"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -486,15 +529,15 @@ export function InvestmentsPage({
 
           <div className={formStyles.row2}>
             <div className={formStyles.field}>
-              <label className={formStyles.label}>Nominales / Cantidad</label>
+              <label className={formStyles.label}>Nominales (entero)</label>
               <input
                 type="number"
-                step="any"
-                min="0"
+                step="1"
+                min="1"
                 placeholder="Ej. 5"
                 className={formStyles.input}
                 value={tradeQty}
-                onChange={(e) => setTradeQty(e.target.value)}
+                onChange={(e) => setTradeQty(e.target.value.replace(/[.,]/g, ''))}
                 required
               />
             </div>

@@ -16,6 +16,7 @@ import type { AppTab } from '../components/layout/AppShell';
 import {
   accountTypeLabel,
   formatMoney,
+  formatNominal,
   formatPercent,
   formatSignedMoney,
 } from '../utils/format';
@@ -77,7 +78,7 @@ export function DashboardPage({
           value={summary ? formatMoney(summary.portfolioValueTotal, currency) : '—'}
           subtext={
             summary
-              ? `${formatSignedMoney(summary.portfolioPnLUsd, 'USD')} (${formatPercent(
+              ? `Rendimiento total: ${formatSignedMoney(summary.portfolioPnLUsd, 'USD')} (${formatPercent(
                   summary.portfolioPnLPercent
                 )})`
               : undefined
@@ -234,7 +235,7 @@ export function DashboardPage({
                     {pos.symbol} · {pos.name}
                   </span>
                   <span className={styles.walletType}>
-                    {pos.quantity} nominales · {pos.accountName}
+                    {formatNominal(pos.quantity)} nominales · {pos.accountName}
                   </span>
                 </div>
                 <div className={styles.walletMeta}>
@@ -246,7 +247,7 @@ export function DashboardPage({
                       pos.unrealizedPnLUsd >= 0 ? styles.positive : styles.negative
                     }`}
                   >
-                    {formatSignedMoney(pos.unrealizedPnLUsd, 'USD')} (
+                    Rendimiento: {formatSignedMoney(pos.unrealizedPnLUsd, 'USD')} (
                     {formatPercent(pos.unrealizedPnLPercent)})
                   </span>
                 </div>

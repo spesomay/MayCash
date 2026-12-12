@@ -18,6 +18,7 @@ import {
   getTransactions,
   payCreditCard,
   updateAccount,
+  updateCategory,
   updateTransaction,
 } from '../controllers/finance.controller';
 
@@ -33,6 +34,7 @@ financeRouter.delete('/accounts/:id', deleteAccount);
 financeRouter.get('/categories', getCategories);
 financeRouter.get('/categories/sections', getCategorySections);
 financeRouter.post('/categories', createCategory);
+financeRouter.patch('/categories/:id', updateCategory);
 financeRouter.delete('/categories/:id', deleteCategory);
 
 financeRouter.get('/transactions', getTransactions);

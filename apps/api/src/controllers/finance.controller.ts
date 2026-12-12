@@ -16,6 +16,7 @@ import type {
   PayCardDto,
   Transaction,
   UpdateAccountDto,
+  UpdateCategoryDto,
   UpdateTransactionDto,
 } from '@maycash/shared';
 import { financeService } from '../services/finance.service';
@@ -152,6 +153,26 @@ export async function createCategory(
       color: color || '#6366f1',
     });
     res.status(201).json({ ok: true, data: created });
+  } catch (error) {
+    handleError(res, error);
+  }
+}
+
+export async function updateCategory(
+  req: Request<{ id: string }, ApiResponse<Category>, UpdateCategoryDto>,
+  res: Response<ApiResponse<Category>>
+): Promise<void> {
+  try {
+    const result = await financeService.updateCategory(req.params.id, req.body);
+    if (!result) {
+      res.status(404).json({ ok: false, error: 'Sección no encontrada' });
+      return;
+    }
+    if ('error' in result) {
+      res.status(400).json({ ok: false, error: result.error });
+      return;
+    }
+    res.status(200).json({ ok: true, data: result });
   } catch (error) {
     handleError(res, error);
   }

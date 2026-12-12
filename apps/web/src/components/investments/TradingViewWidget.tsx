@@ -16,9 +16,7 @@ export function TradingViewWidget({ tvSymbol }: TradingViewWidgetProps) {
 
     container.innerHTML = '';
     const widgetDiv = document.createElement('div');
-    widgetDiv.className = 'tradingview-widget-container__widget';
-    widgetDiv.style.height = '100%';
-    widgetDiv.style.width = '100%';
+    widgetDiv.className = `tradingview-widget-container__widget ${styles.widgetInner}`;
 
     const script = document.createElement('script');
     script.src =

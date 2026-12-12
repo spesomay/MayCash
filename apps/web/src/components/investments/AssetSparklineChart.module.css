@@ -1,0 +1,61 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.svg {
+  width: 100%;
+  height: 58px;
+  display: block;
+  overflow: visible;
+}
+
+.areaPositive {
+  fill: rgba(16, 185, 129, 0.16);
+}
+
+.areaNegative {
+  fill: rgba(244, 63, 94, 0.16);
+}
+
+.linePositive {
+  fill: none;
+  stroke: var(--color-positive);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lineNegative {
+  fill: none;
+  stroke: var(--color-negative);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.endDotPositive {
+  fill: var(--color-positive);
+}
+
+.endDotNegative {
+  fill: var(--color-negative);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}

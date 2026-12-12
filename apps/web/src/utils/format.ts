@@ -19,6 +19,17 @@ export function formatPercent(value: number): string {
   return `${prefix}${value.toFixed(2)}%`;
 }
 
+export function parseIntegerNominal(value: string | number): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.trunc(numeric);
+}
+
+export function formatNominal(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  return String(Math.trunc(value));
+}
+
 export function accountTypeLabel(type: AccountType): string {
   switch (type) {
     case 'cash':

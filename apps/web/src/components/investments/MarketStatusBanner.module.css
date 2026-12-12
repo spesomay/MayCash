@@ -1,0 +1,83 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+}
+
+.bannerOpen {
+  border-color: rgba(16, 185, 129, 0.4);
+  background-color: var(--color-positive-soft);
+}
+
+.bannerClosed {
+  border-color: rgba(245, 158, 11, 0.35);
+  background-color: var(--color-warning-soft);
+}
+
+.left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.dotOpen {
+  background-color: var(--color-positive);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+}
+
+.dotClosed {
+  background-color: var(--color-warning);
+}
+
+.textGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headline {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.clockBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

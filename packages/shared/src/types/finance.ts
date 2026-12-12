@@ -67,6 +67,10 @@ export type CreateCategoryDto = Pick<Category, 'name' | 'kind' | 'icon' | 'color
   description?: string;
 };
 
+export type UpdateCategoryDto = Partial<
+  Pick<Category, 'name' | 'description' | 'kind' | 'icon' | 'color' | 'active'>
+>;
+
 export interface CategorySectionSummary {
   category: Category;
   itemCount: number;
@@ -144,6 +148,11 @@ export type CreateInvestmentTradeDto = Omit<
   'id' | 'createdAt' | 'updatedAt'
 >;
 
+export interface PricePoint {
+  date: string;
+  price: number;
+}
+
 export interface InvestmentPosition {
   symbol: string;
   tvSymbol: string;
@@ -164,6 +173,7 @@ export interface InvestmentPosition {
   unrealizedPnLPercent: number;
   dayChangePercent: number;
   quoteSource: string;
+  history: PricePoint[];
 }
 
 export interface MarketSearchResult {

@@ -18,6 +18,7 @@ import {
   type PayCardDto,
   type Transaction,
   type UpdateAccountDto,
+  type UpdateCategoryDto,
   type UpdateTransactionDto,
 } from '@maycash/shared';
 import { getDatabaseMode } from '../config/db';
@@ -355,6 +356,74 @@ class FinanceService {
       active: true,
     });
     return toCategoryDto(doc);
+  }
+
+  async updateCategory(
+    id: string,
+    dto: UpdateCategoryDto
+  ): Promise<Category | { error: string } | null> {
+    if (dto.name !== undefined && !dto.name.trim()) {
+      return { error: 'El nombre de la sección no puede estar vacío' };
+    }
+
+    const nextName = dto.name?.trim();
+    const nextDescription =
+      dto.description !== undefined ? dto.description.trim() : undefined;
+
+    if (!this.isDbReady()) {
+      const idx = this.memCategories.findIndex((c) => c.id === id && c.active);
+      if (idx === -1) return null;
+
+      const prev = this.memCategories[idx];
+      const updated: Category = {
+        ...prev,
+        ...(nextName !== undefined ? { name: nextName } : {}),
+        ...(nextDescription !== undefined ? { description: nextDescription } : {}),
+        ...(dto.kind !== undefined ? { kind: dto.kind } : {}),
+        ...(dto.color !== undefined ? { color: dto.color } : {}),
+        ...(dto.icon !== undefined ? { icon: dto.icon } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      this.memCategories[idx] = updated;
+
+      if (nextName && nextName !== prev.name) {
+        this.memTransactions = this.memTransactions.map((tx) =>
+          tx.categoryId === id ||
+          tx.category.trim().toLowerCase() === prev.name.trim().toLowerCase()
+            ? { ...tx, category: nextName }
+            : tx
+        );
+      }
+
+      return updated;
+    }
+
+    const current = await CategoryModel.findOne({ _id: id, active: true });
+    if (!current) return null;
+
+    const prevName = current.name;
+    const updatePayload: Record<string, unknown> = {};
+    if (nextName !== undefined) updatePayload.name = nextName;
+    if (nextDescription !== undefined) updatePayload.description = nextDescription;
+    if (dto.kind !== undefined) updatePayload.kind = dto.kind;
+    if (dto.color !== undefined) updatePayload.color = dto.color;
+    if (dto.icon !== undefined) updatePayload.icon = dto.icon;
+
+    const updatedDoc = await CategoryModel.findByIdAndUpdate(id, updatePayload, {
+      new: true,
+    });
+    if (!updatedDoc) return null;
+
+    if (nextName && nextName !== prevName) {
+      await TransactionModel.updateMany(
+        {
+          $or: [{ categoryId: id }, { category: prevName }],
+        },
+        { $set: { category: nextName } }
+      );
+    }
+
+    return toCategoryDto(updatedDoc);
   }
 
   async deleteCategory(id: string): Promise<boolean> {
@@ -748,13 +817,14 @@ class FinanceService {
   async createInvestmentTrade(
     dto: CreateInvestmentTradeDto
   ): Promise<InvestmentTrade | { error: string }> {
-    if (dto.quantity <= 0 || dto.unitPrice < 0) {
-      return { error: 'Cantidad y precio deben ser válidos' };
+    const intQuantity = Math.trunc(Number(dto.quantity));
+    if (!Number.isFinite(intQuantity) || intQuantity <= 0 || dto.unitPrice < 0) {
+      return { error: 'La cantidad de nominales debe ser un entero mayor a 0 y el precio válido' };
     }
 
     const symbol = dto.symbol.trim().toUpperCase();
     const tvSymbol = dto.tvSymbol?.trim() || mapToTradingViewSymbol(symbol);
-    const totalAmount = dto.quantity * dto.unitPrice + (dto.fees || 0);
+    const totalAmount = intQuantity * dto.unitPrice + (dto.fees || 0);
 
     if (!this.isDbReady()) {
       const account = this.memAccounts.find((a) => a.id === dto.accountId && a.active);
@@ -764,6 +834,7 @@ class FinanceService {
       const created: InvestmentTrade = {
         id: `inv-${Date.now()}`,
         ...dto,
+        quantity: intQuantity,
         symbol,
         tvSymbol,
         fees: dto.fees || 0,
@@ -772,7 +843,7 @@ class FinanceService {
       };
 
       if (dto.deductFromAccount) {
-        account.balance += dto.side === 'buy' ? -totalAmount : dto.quantity * dto.unitPrice - (dto.fees || 0);
+        account.balance += dto.side === 'buy' ? -totalAmount : intQuantity * dto.unitPrice - (dto.fees || 0);
         account.updatedAt = now;
       }
 
@@ -785,6 +856,7 @@ class FinanceService {
 
     const doc = await InvestmentTradeModel.create({
       ...dto,
+      quantity: intQuantity,
       symbol,
       tvSymbol,
       fees: dto.fees || 0,
@@ -795,7 +867,7 @@ class FinanceService {
       const cashDelta =
         dto.side === 'buy'
           ? -totalAmount
-          : dto.quantity * dto.unitPrice - (dto.fees || 0);
+          : intQuantity * dto.unitPrice - (dto.fees || 0);
       await AccountModel.findByIdAndUpdate(account._id, { $inc: { balance: cashDelta } });
     }
 
@@ -832,6 +904,7 @@ class FinanceService {
         currency: CurrencyCode;
         quantity: number;
         costBasis: number;
+        firstDate: string;
       }
     >();
 
@@ -849,61 +922,79 @@ class FinanceService {
         currency: tr.currency,
         quantity: 0,
         costBasis: 0,
+        firstDate: tr.date,
       };
 
+      const trQty = Math.trunc(tr.quantity);
+      if (trQty <= 0) continue;
+
       if (tr.side === 'buy') {
-        existing.quantity += tr.quantity;
-        existing.costBasis += tr.quantity * tr.unitPrice + tr.fees;
+        existing.quantity += trQty;
+        existing.costBasis += trQty * tr.unitPrice;
       } else {
         const avgCost = existing.quantity > 0 ? existing.costBasis / existing.quantity : 0;
-        const soldQty = Math.min(existing.quantity, tr.quantity);
-        existing.quantity -= soldQty;
+        const soldQty = Math.min(existing.quantity, trQty);
+        existing.quantity = Math.max(0, existing.quantity - soldQty);
         existing.costBasis = Math.max(0, existing.costBasis - soldQty * avgCost);
       }
 
       grouped.set(key, existing);
     }
 
-    const openPositions = Array.from(grouped.values()).filter((p) => p.quantity > 0.00001);
+    const openPositions = Array.from(grouped.values()).filter((p) => p.quantity >= 1);
     const quotes = await marketService.getQuotes(openPositions.map((p) => p.symbol));
 
-    return openPositions.map((pos) => {
-      const quote = quotes[pos.symbol];
-      const currentPrice = quote?.price ?? (pos.quantity > 0 ? pos.costBasis / pos.quantity : 0);
-      const quoteCurrency = quote?.currency ?? pos.currency;
-      const marketValue = pos.quantity * currentPrice;
-      const avgBuyPrice = pos.quantity > 0 ? pos.costBasis / pos.quantity : 0;
-      const unrealizedPnL = marketValue - pos.costBasis;
-      const unrealizedPnLPercent =
-        pos.costBasis > 0 ? (unrealizedPnL / pos.costBasis) * 100 : 0;
+    const fxRate = fx.ccl || fx.mep || 1180;
 
-      const fxRate = fx.ccl || fx.mep || 1180;
-      const marketValueUsd = convertCurrency(marketValue, quoteCurrency, 'USD', fxRate);
-      const costBasisUsd = convertCurrency(pos.costBasis, pos.currency, 'USD', fxRate);
-      const unrealizedPnLUsd = marketValueUsd - costBasisUsd;
+    return Promise.all(
+      openPositions.map(async (pos) => {
+        const quote = quotes[pos.symbol];
+        const intQuantity = Math.trunc(pos.quantity);
+        const avgBuyPrice = intQuantity > 0 ? pos.costBasis / intQuantity : 0;
+        const currentPrice = quote?.price ?? avgBuyPrice;
+        const quoteCurrency = quote?.currency ?? pos.currency;
 
-      return {
-        symbol: pos.symbol,
-        tvSymbol: pos.tvSymbol,
-        name: pos.name,
-        assetType: pos.assetType,
-        accountId: pos.accountId,
-        accountName: accountMap.get(pos.accountId)?.name ?? 'Comitente',
-        currency: quoteCurrency,
-        quantity: Number(pos.quantity.toFixed(6)),
-        avgBuyPrice: Number(avgBuyPrice.toFixed(4)),
-        costBasis: Number(pos.costBasis.toFixed(2)),
-        currentPrice: Number(currentPrice.toFixed(4)),
-        marketValue: Number(marketValue.toFixed(2)),
-        marketValueUsd: Number(marketValueUsd.toFixed(2)),
-        costBasisUsd: Number(costBasisUsd.toFixed(2)),
-        unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
-        unrealizedPnLUsd: Number(unrealizedPnLUsd.toFixed(2)),
-        unrealizedPnLPercent: Number(unrealizedPnLPercent.toFixed(2)),
-        dayChangePercent: Number((quote?.changePercent ?? 0).toFixed(2)),
-        quoteSource: quote?.source ?? 'reference-fallback',
-      };
-    });
+        const valorActual = currentPrice * intQuantity;
+        const costoTotal = avgBuyPrice * intQuantity;
+        const unrealizedPnL = valorActual - costoTotal;
+        const unrealizedPnLPercent =
+          costoTotal === 0 ? 0 : ((valorActual - costoTotal) / costoTotal) * 100;
+
+        const marketValueUsd = convertCurrency(valorActual, quoteCurrency, 'USD', fxRate);
+        const costBasisUsd = convertCurrency(costoTotal, pos.currency, 'USD', fxRate);
+        const unrealizedPnLUsd = marketValueUsd - costBasisUsd;
+
+        const history = await marketService.getSymbolHistory(
+          pos.symbol,
+          avgBuyPrice,
+          currentPrice,
+          pos.firstDate
+        );
+
+        return {
+          symbol: pos.symbol,
+          tvSymbol: pos.tvSymbol,
+          name: pos.name,
+          assetType: pos.assetType,
+          accountId: pos.accountId,
+          accountName: accountMap.get(pos.accountId)?.name ?? 'Comitente',
+          currency: quoteCurrency,
+          quantity: intQuantity,
+          avgBuyPrice: Number(avgBuyPrice.toFixed(4)),
+          costBasis: Number(costoTotal.toFixed(2)),
+          currentPrice: Number(currentPrice.toFixed(4)),
+          marketValue: Number(valorActual.toFixed(2)),
+          marketValueUsd: Number(marketValueUsd.toFixed(2)),
+          costBasisUsd: Number(costBasisUsd.toFixed(2)),
+          unrealizedPnL: Number(unrealizedPnL.toFixed(2)),
+          unrealizedPnLUsd: Number(unrealizedPnLUsd.toFixed(2)),
+          unrealizedPnLPercent: Number(unrealizedPnLPercent.toFixed(2)),
+          dayChangePercent: Number((quote?.changePercent ?? 0).toFixed(2)),
+          quoteSource: quote?.source ?? 'reference-fallback',
+          history,
+        };
+      })
+    );
   }
 
   // ================= DASHBOARD =================

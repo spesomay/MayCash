@@ -233,7 +233,7 @@ export const mockInvestmentTrades: InvestmentTrade[] = [
     name: 'SPDR S&P 500 ETF Trust',
     assetType: 'etf',
     side: 'buy',
-    quantity: 3.5,
+    quantity: 4,
     unitPrice: 545,
     currency: 'USD',
     fees: 2.5,

@@ -18,6 +18,7 @@ import type {
   MarketSearchResult,
   PayCardDto,
   Transaction,
+  UpdateCategoryDto,
 } from '@maycash/shared';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -69,6 +70,11 @@ export const api = {
     ),
   createCategory: (dto: CreateCategoryDto) =>
     request<Category>('/api/categories', { method: 'POST', body: JSON.stringify(dto) }),
+  updateCategory: (id: string, dto: UpdateCategoryDto) =>
+    request<Category>(`/api/categories/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(dto),
+    }),
   deleteCategory: (id: string) =>
     request<{ deleted: true }>(`/api/categories/${id}`, { method: 'DELETE' }),
 

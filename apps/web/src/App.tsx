@@ -13,6 +13,7 @@ import type {
   InvestmentTrade,
   PayCardDto,
   Transaction,
+  UpdateCategoryDto,
 } from '@maycash/shared';
 import { api } from './services/api';
 import { ThemeProvider } from './context/ThemeContext';
@@ -110,6 +111,11 @@ function MayCashApp() {
     await loadAll();
   };
 
+  const handleUpdateCategory = async (id: string, dto: UpdateCategoryDto) => {
+    await api.updateCategory(id, dto);
+    await loadAll();
+  };
+
   const handleDeleteCategory = async (id: string) => {
     await api.deleteCategory(id);
     await loadAll();
@@ -186,6 +192,7 @@ function MayCashApp() {
           onCreateTransaction={handleCreateTransaction}
           onDeleteTransaction={handleDeleteTransaction}
           onCreateCategory={handleCreateCategory}
+          onUpdateCategory={handleUpdateCategory}
           onDeleteCategory={handleDeleteCategory}
         />
       ) : null}

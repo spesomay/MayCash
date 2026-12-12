@@ -1,11 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   ArrowLeft,
+  Check,
   FolderOpen,
   FolderPlus,
   List,
+  Pencil,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   Account,
@@ -14,6 +17,7 @@ import type {
   CreateCategoryDto,
   CreateTransactionDto,
   Transaction,
+  UpdateCategoryDto,
 } from '@maycash/shared';
 import { Modal } from '../components/ui/Modal';
 import { formatMoney, todayIsoDate } from '../utils/format';
@@ -30,6 +34,7 @@ interface TransactionsPageProps {
   onCreateTransaction: (dto: CreateTransactionDto) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onCreateCategory: (dto: CreateCategoryDto) => Promise<void>;
+  onUpdateCategory: (id: string, dto: UpdateCategoryDto) => Promise<void>;
   onDeleteCategory: (id: string) => Promise<void>;
 }
 
@@ -43,6 +48,7 @@ export function TransactionsPage({
   onCreateTransaction,
   onDeleteTransaction,
   onCreateCategory,
+  onUpdateCategory,
   onDeleteCategory,
 }: TransactionsPageProps) {
   const [viewMode, setViewMode] = useState<'sections' | 'all'>('sections');
@@ -56,6 +62,12 @@ export function TransactionsPage({
   const [secKind, setSecKind] = useState<CategoryKind>('expense');
   const [secColor, setSecColor] = useState('#6366f1');
   const [creatingSec, setCreatingSec] = useState(false);
+
+  // Inline rename state (works in both card grid & detail header)
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
 
   // Inline quick add inside a selected section
   const [itemTitle, setItemTitle] = useState('');
@@ -82,8 +94,55 @@ export function TransactionsPage({
     if (activeSection) {
       setItemType(activeSection.category.kind === 'income' ? 'income' : 'expense');
       setItemError(null);
+      setEditingCategoryId(null);
+      setRenameError(null);
     }
   }, [activeSection?.category.id]);
+
+  const startRename = (categoryId: string, currentName: string) => {
+    setEditingCategoryId(categoryId);
+    setEditingName(currentName);
+    setRenameError(null);
+  };
+
+  const cancelRename = () => {
+    setEditingCategoryId(null);
+    setEditingName('');
+    setRenameError(null);
+  };
+
+  const confirmRename = async (categoryId: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setRenameError('El nombre de la sección no puede quedar vacío.');
+      return;
+    }
+
+    setRenaming(true);
+    setRenameError(null);
+    try {
+      await onUpdateCategory(categoryId, { name: trimmed });
+      setEditingCategoryId(null);
+      setEditingName('');
+    } catch (err) {
+      setRenameError(err instanceof Error ? err.message : 'No se pudo renombrar');
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const handleRenameKeyDown = (
+    e: KeyboardEvent<HTMLInputElement>,
+    categoryId: string
+  ) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void confirmRename(categoryId);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelRename();
+    }
+  };
 
   const handleCreateSection = async (e: FormEvent) => {
     e.preventDefault();
@@ -157,6 +216,7 @@ export function TransactionsPage({
     );
 
     const selectedAccount = accountMap.get(itemAccountId);
+    const isEditingThis = editingCategoryId === activeSection.category.id;
 
     return (
       <div className={styles.page}>
@@ -170,7 +230,57 @@ export function TransactionsPage({
               <ArrowLeft size={15} />
               <span>Volver a todas las secciones</span>
             </button>
-            <h2 className={styles.detailTitle}>{activeSection.category.name}</h2>
+
+            {isEditingThis ? (
+              <div>
+                <div className={styles.inlineRenameForm}>
+                  <input
+                    type="text"
+                    className={styles.inlineRenameInput}
+                    value={editingName}
+                    onChange={(e) => setEditingName(e.target.value)}
+                    onKeyDown={(e) => handleRenameKeyDown(e, activeSection.category.id)}
+                    aria-label="Nuevo nombre de sección"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className={`${styles.inlineActionBtn} ${styles.inlineActionConfirm}`}
+                    onClick={() => void confirmRename(activeSection.category.id)}
+                    disabled={renaming}
+                    title="Guardar nombre"
+                  >
+                    <Check size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.inlineActionBtn}
+                    onClick={cancelRename}
+                    disabled={renaming}
+                    title="Cancelar edición"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                {renameError ? <p className={styles.inlineError}>{renameError}</p> : null}
+              </div>
+            ) : (
+              <div className={styles.titleRow}>
+                <h2 className={styles.detailTitle}>{activeSection.category.name}</h2>
+                <button
+                  type="button"
+                  className={styles.pencilBtn}
+                  onClick={() =>
+                    startRename(activeSection.category.id, activeSection.category.name)
+                  }
+                  title="Renombrar sección"
+                  aria-label="Renombrar sección"
+                >
+                  <Pencil size={15} />
+                </button>
+              </div>
+            )}
+
             {activeSection.category.description ? (
               <p className={styles.sectionDesc}>{activeSection.category.description}</p>
             ) : null}
@@ -436,42 +546,97 @@ export function TransactionsPage({
                 : sec.category.kind === 'both'
                   ? 'Mixta'
                   : 'Gastos';
+            const isEditingCard = editingCategoryId === sec.category.id;
 
             return (
-              <button
-                key={sec.category.id}
-                type="button"
-                className={styles.sectionCard}
-                onClick={() => onSelectCategory(sec.category.id)}
-              >
+              <article key={sec.category.id} className={styles.sectionCard}>
                 <div>
                   <div className={styles.sectionCardTop}>
                     <div className={styles.folderIconWrap}>
                       <FolderOpen size={18} />
                     </div>
-                    <span className={styles.kindTag}>{kindLabel}</span>
+                    <div className={styles.cardTopRight}>
+                      <span className={styles.kindTag}>{kindLabel}</span>
+                      <button
+                        type="button"
+                        className={styles.pencilBtn}
+                        onClick={() => startRename(sec.category.id, sec.category.name)}
+                        title={`Renombrar ${sec.category.name}`}
+                        aria-label={`Renombrar ${sec.category.name}`}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    </div>
                   </div>
-                  <h3 className={styles.sectionName}>{sec.category.name}</h3>
-                  {sec.category.description ? (
-                    <p className={styles.sectionDesc}>{sec.category.description}</p>
-                  ) : null}
+
+                  {isEditingCard ? (
+                    <div>
+                      <div className={styles.inlineRenameForm}>
+                        <input
+                          type="text"
+                          className={styles.inlineRenameInput}
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => handleRenameKeyDown(e, sec.category.id)}
+                          aria-label="Nuevo nombre de sección"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className={`${styles.inlineActionBtn} ${styles.inlineActionConfirm}`}
+                          onClick={() => void confirmRename(sec.category.id)}
+                          disabled={renaming}
+                          title="Confirmar"
+                        >
+                          <Check size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.inlineActionBtn}
+                          onClick={cancelRename}
+                          disabled={renaming}
+                          title="Cancelar"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                      {renameError ? <p className={styles.inlineError}>{renameError}</p> : null}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.sectionCardOpenBtn}
+                      onClick={() => onSelectCategory(sec.category.id)}
+                    >
+                      <h3 className={styles.sectionName}>{sec.category.name}</h3>
+                      {sec.category.description ? (
+                        <p className={styles.sectionDesc}>{sec.category.description}</p>
+                      ) : null}
+                    </button>
+                  )}
                 </div>
 
-                <div className={styles.sectionCardFooter}>
-                  <div>
-                    <span className={styles.sectionTotalLabel}>
-                      Total ({sec.displayCurrency})
-                    </span>
-                    <span className={`${styles.sectionTotalValue} tabular`}>
-                      {formatMoney(sec.totalInDisplay, sec.displayCurrency)}
-                    </span>
+                <button
+                  type="button"
+                  className={styles.sectionCardOpenBtn}
+                  onClick={() => onSelectCategory(sec.category.id)}
+                >
+                  <div className={styles.sectionCardFooter}>
+                    <div>
+                      <span className={styles.sectionTotalLabel}>
+                        Total ({sec.displayCurrency})
+                      </span>
+                      <span className={`${styles.sectionTotalValue} tabular`}>
+                        {formatMoney(sec.totalInDisplay, sec.displayCurrency)}
+                      </span>
+                    </div>
+                    <div className={styles.sectionMetaRight}>
+                      <div>{sec.itemCount} ítems</div>
+                      {sec.lastDate ? <div className="tabular">{sec.lastDate}</div> : null}
+                    </div>
                   </div>
-                  <div className={styles.sectionMetaRight}>
-                    <div>{sec.itemCount} ítems</div>
-                    {sec.lastDate ? <div className="tabular">{sec.lastDate}</div> : null}
-                  </div>
-                </div>
-              </button>
+                </button>
+              </article>
             );
           })}
         </section>

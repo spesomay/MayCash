@@ -5,6 +5,7 @@ import type {
   FxRates,
   MarketQuote,
   MarketSearchResult,
+  PricePoint,
 } from '@maycash/shared';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
@@ -15,9 +16,11 @@ interface CachedItem<T> {
 }
 
 const QUOTE_TTL_MS = 90_000;
+const HISTORY_TTL_MS = 10 * 60_000;
 const FX_TTL_MS = 5 * 60_000;
 
 const quoteCache = new Map<string, CachedItem<MarketQuote>>();
+const historyCache = new Map<string, CachedItem<PricePoint[]>>();
 let fxCache: CachedItem<FxRates> | null = null;
 
 const POPULAR_CATALOG: MarketSearchResult[] = [
@@ -280,6 +283,85 @@ class MarketService {
     );
     return Object.fromEntries(entries);
   }
+
+  async getSymbolHistory(
+    rawSymbol: string,
+    fallbackStartPrice: number,
+    fallbackEndPrice: number,
+    startDate?: string
+  ): Promise<PricePoint[]> {
+    const symbol = rawSymbol.trim().toUpperCase();
+    const cached = historyCache.get(symbol);
+    if (cached && cached.expiresAt > Date.now() && cached.value.length >= 2) {
+      return cached.value;
+    }
+
+    try {
+      const period1 = new Date(Date.now() - 35 * 24 * 60 * 60 * 1000);
+      const chart = await yahooFinance.chart(symbol, {
+        period1,
+        interval: '1d',
+      });
+      const points: PricePoint[] = (chart.quotes ?? [])
+        .filter(
+          (q) =>
+            q.date instanceof Date &&
+            typeof q.close === 'number' &&
+            Number.isFinite(q.close)
+        )
+        .map((q) => ({
+          date: q.date.toISOString().slice(0, 10),
+          price: Number((q.close as number).toFixed(2)),
+        }));
+
+      if (points.length >= 2) {
+        historyCache.set(symbol, {
+          value: points,
+          expiresAt: Date.now() + HISTORY_TTL_MS,
+        });
+        return points;
+      }
+    } catch {
+      // Fall back to coherent series from buy price to current price
+    }
+
+    return buildCoherentSeries(fallbackStartPrice, fallbackEndPrice, startDate);
+  }
+}
+
+function buildCoherentSeries(
+  startPrice: number,
+  endPrice: number,
+  startDate?: string
+): PricePoint[] {
+  const steps = 10;
+  const startMs = startDate ? Date.parse(startDate) : Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const validStartMs = Number.isFinite(startMs)
+    ? startMs
+    : Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const endMs = Date.now();
+  const span = Math.max(24 * 60 * 60 * 1000, endMs - validStartMs);
+
+  const safeStart = startPrice > 0 ? startPrice : endPrice;
+  const safeEnd = endPrice > 0 ? endPrice : safeStart;
+  const delta = safeEnd - safeStart;
+  const points: PricePoint[] = [];
+
+  for (let i = 0; i < steps; i++) {
+    const ratio = i / (steps - 1);
+    const wave =
+      i === 0 || i === steps - 1
+        ? 0
+        : Math.sin(ratio * Math.PI * 2) * Math.abs(delta) * 0.14;
+    const price = Math.max(0.01, safeStart + delta * ratio + wave);
+    const pointDate = new Date(validStartMs + span * ratio).toISOString().slice(0, 10);
+    points.push({
+      date: pointDate,
+      price: Number(price.toFixed(2)),
+    });
+  }
+
+  return points;
 }
 
 export const marketService = new MarketService();
